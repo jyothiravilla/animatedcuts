@@ -1,0 +1,8 @@
+.env
+.env.*
+node_modules/
+.hyperframes/
+**/assets/audio/*.wav
+**/output/*.log
+**/snaps*/
+__pycache__/
