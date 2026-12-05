@@ -71,6 +71,15 @@ Rounds/timing (`VARIANTS.short`), cut order, knife, board, counter top, lighting
 ## Sounds
 In `template/assets/sfx/` (from Soundza): apple_cut_1/2 (crunch), knife_slice_1/2 (swish), chop (board knock), knife_1, wood_bowl_put (landing thud), dice_rolling_wood + sand_pouring (collapse). To fetch a different sound (e.g. a juicier cut for tomato), use the Soundza API with the key `SOUNDZA_API_KEY` (from the environment, or `animatedvideos/.env` on the home PC; never print, paste or commit it): `GET https://api.soundza.com/v1/sounds/search?q=<words>` with `Authorization: Bearer $SOUNDZA_API_KEY`, then download `GET https://api.soundza.com/v1/sounds/{id}/file`, save as `assets/sfx/soundza_<name>.wav`, and use it in `tools/mix.py`.
 
+### Getting a Soundza key (only when a new sound is needed)
+The bundled sounds need no key. Searching works without one, but downloading needs `SOUNDZA_API_KEY`. If it isn't set (and on the home PC isn't in `animatedvideos/.env`), get one with Soundza's sign-in. The user approves a code in their browser; nobody types or pastes a key:
+1. `POST https://api.soundza.com/v1/auth/device` with JSON `{"client_name":"Cut Count video pipeline","project_kind":"video_tool","project":"Satisfying cutting Shorts built in HyperFrames"}`. The reply has `verification_uri_complete`, `user_code`, `device_code`, `expires_in` and `interval`.
+2. Give the user the `verification_uri_complete` link and the `user_code`, and ask them to approve it. Keep `device_code` to yourself.
+3. Every 5 s, `POST https://api.soundza.com/v1/auth/token` with `{"device_code":"..."}`. A 400 with `"error":"authorization_pending"` means keep waiting; `slow_down` means wait 10 s; anything else means stop and tell the user. Success returns `access_token`, which is the API key.
+4. Save it as `SOUNDZA_API_KEY=<token>` in a `.env` file next to `.claude/`, check that `.env` is in `.gitignore`, and load it from there. Never print it, put it in chat, or commit it.
+
+Alternative: if the Soundza connector is added in claude.ai (Customize → Connectors, `https://mcp.soundza.com/mcp/oauth`), use its tools to search and download instead.
+
 ## Caption formula (write in your own words; don't copy Cut Count's)
 ```
 <Vegetable> vs 10,000 cuts 🔪<colour emoji> satisfying, oddly satisfying, asmr
