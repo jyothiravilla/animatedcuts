@@ -1,0 +1,80 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      @font-face { font-family: 'Poppins'; font-weight: 800; src: url('assets/fonts/poppins-800.woff2') format('woff2'); }
+      @font-face { font-family: 'Poppins'; font-weight: 900; src: url('assets/fonts/poppins-900.woff2') format('woff2'); }
+      * { margin:0; padding:0; box-sizing:border-box; }
+      html, body { margin:0; width:1080px; height:1920px; overflow:hidden; background:#000; }
+      #root { position:relative; width:1080px; height:1920px; overflow:hidden; background:#2a1d17; }
+      #stage { position:absolute; inset:0; }
+      #stage canvas { display:block; width:1080px; height:1920px; }
+      #vig { position:absolute; inset:0; z-index:5; pointer-events:none;
+        background:radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 58%, rgba(20,10,8,.42) 100%); }
+      #hud { position:absolute; left:0; right:0; top:0; height:1920px; z-index:10; pointer-events:none; font-family:'Poppins', sans-serif; color:#fff; text-align:center; }
+      #cnt { position:absolute; left:0; right:0; top:250px; font-weight:900; font-size:84px; line-height:1; letter-spacing:-1px;
+        -webkit-text-stroke:8px #3a0705; paint-order:stroke fill; text-shadow:0 5px 12px rgba(0,0,0,.45); }
+      #goal { position:absolute; left:0; right:0; top:344px; font-weight:800; font-size:36px; line-height:1; letter-spacing:1px; color:#ffe9a8;
+        -webkit-text-stroke:6px #3a0705; paint-order:stroke fill; text-shadow:0 4px 10px rgba(0,0,0,.4); }
+      #fin { position:absolute; left:0; right:0; top:1420px; font-weight:900; font-size:76px; line-height:1.05; color:#ffc2a8;
+        -webkit-text-stroke:10px #3a0705; paint-order:stroke fill; text-shadow:0 8px 20px rgba(0,0,0,.45); opacity:0; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="26" data-width="1080" data-height="1920" data-fps="30">
+      <section id="stage" class="clip" data-start="0" data-duration="26" data-track-index="1"></section>
+      <div id="vig" class="clip" data-start="0" data-duration="26" data-track-index="4"></div>
+      <div id="hud" class="clip" data-start="0" data-duration="26" data-track-index="5">
+        <div id="cnt">0</div>
+        <div id="goal">/ 10 CUTS</div>
+        <div id="fin">12.1 BILLION CUBES</div>
+      </div>
+      <audio id="mix" class="clip" src="assets/audio/mix.wav" data-start="0" data-duration="26" data-track-index="3" data-volume="1"></audio>
+    </div>
+    <script type="module">
+      import { createScene } from "./assets/scene.js";
+      const DUR = 26;
+      const $ = (id) => document.getElementById(id);
+      const fmt = (n) => n.toLocaleString("en-US");
+      const pop = (x) => { // 0..1 -> overshoot scale
+        if (x <= 0) return 0.6; if (x >= 1) return 1;
+        return x < 0.6 ? 0.6 + 0.48 * (x / 0.6) : 1.08 - 0.08 * ((x - 0.6) / 0.4);
+      };
+      function hud(R, S, tl, rounds) {
+        const last = rounds[rounds.length - 1];
+        $("cnt").textContent = fmt(S.counter);
+        // pulse on each chop (fades once chops are very fast)
+        const sinceChop = S.nc > 0 ? (S.q - (S.nc - 1 + 0.45)) : 9;
+        const pulse = S.rate < 14 ? Math.max(0, 1 - sinceChop / 0.5) * 0.09 : 0;
+        $("cnt").style.transform = `scale(${1 + pulse})`;
+        $("cnt").style.color = S.allDone ? "#ffe9a8" : "#ffffff";
+        $("goal").textContent = `/ ${fmt(R.cuts)} CUTS`;
+        $("goal").style.opacity = String(Math.min(1, tl / 0.2));
+        // cube count at the bottom once the pile collapses (every round)
+        const c = R.cubes;
+        $("fin").textContent = c >= 1e9 ? `${(c / 1e9).toFixed(1)} BILLION CUBES` : c >= 1e6 ? `${(c / 1e6).toFixed(1)} MILLION CUBES` : `${fmt(Math.round(c))} CUBES`;
+        const ft = tl - (R.dur - 1.6 - (R.tail || 0));
+        $("fin").style.opacity = ft > 0 ? "1" : "0";
+        $("fin").style.transform = `scale(${pop(Math.min(1, ft / 0.35))})`;
+      }
+      await document.fonts.load("900 100px Poppins"); await document.fonts.load("800 50px Poppins");
+      const { renderAt } = createScene(document.getElementById("stage"), "short", hud);
+      window.__renderAt = renderAt;
+      const state = { time: 0 };
+      const tl = gsap.timeline({ paused: true });
+      tl.to(state, { time: DUR, duration: DUR, ease: "none", onUpdate: () => renderAt(state.time) });
+      window.addEventListener("hf-seek", (e) => {
+        if (typeof e.detail?.time === "number") {
+          tl.totalTime(Math.max(0, Math.min(DUR, e.detail.time)), true);
+          renderAt(e.detail.time);
+        }
+      });
+      renderAt(0);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>
