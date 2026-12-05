@@ -1,4 +1,4 @@
-// Grapes vs N cuts. Everything is a pure function of time: renderAt(t).
+// Grape vs N cuts. Everything is a pure function of time: renderAt(t).
 // The potato pieces are raymarched (box ∩ potato SDF), so every cut face is exact.
 import * as THREE from "./three/three.module.min.js";
 import * as P from "./plan.js";
@@ -30,60 +30,59 @@ float hash3(vec3 p){ p=fract(p*0.3183099+vec3(.1,.2,.3)); p*=17.0; return fract(
 float vnoise(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
   return mix(mix(mix(hash3(i),hash3(i+vec3(1.,0.,0.)),f.x),mix(hash3(i+vec3(0.,1.,0.)),hash3(i+vec3(1.,1.,0.)),f.x),f.y),
              mix(mix(hash3(i+vec3(0.,0.,1.)),hash3(i+vec3(1.,0.,1.)),f.x),mix(hash3(i+vec3(0.,1.,1.)),hash3(i+vec3(1.,1.,1.)),f.x),f.y),f.z); }
-// grape bunch: the same spheres and stalk as plan.js (numbers come from P.GRAPES / P.STEM)
-const int NG=${P.GRAPES.length};
-const vec4 GR[${P.GRAPES.length}]=vec4[](${P.GRAPES.map((g) => `vec4(${g.map((v) => v.toFixed(4)).join(",")})`).join(",")});
+// one grape: the same formulas as plan.js (numbers from P.SH / P.STEM)
+float uOf(float x){ return clamp(x/${P.SH.L.toFixed(4)},-1.,1.); }
+float profR(float x){ float u=uOf(x); return ${P.SH.R.toFixed(4)}*sqrt(max(1.-u*u,0.)); }
+float lumpF(vec3 p){ return 0.008*sin(p.x*2.3+p.z*1.9+0.4)*sin(p.y*2.7+p.x*1.1); }
+float sminF(float a, float b, float k){ float h=clamp(0.5+0.5*(b-a)/k,0.,1.); return b+(a-b)*h-k*h*(1.-h); }
+float grapeD(vec3 p){
+  float d=(length(vec2(p.y/${P.SH.EY.toFixed(4)},p.z))-profR(p.x))*${P.SH.EY.toFixed(4)};
+  return max(d,abs(p.x)-${P.SH.L.toFixed(4)})-lumpF(p);
+}
 float stemD(vec3 p){
   float h=clamp((p.x-(${P.STEM.x0.toFixed(4)}))/(${(P.STEM.x1 - P.STEM.x0).toFixed(4)}),0.,1.);
   return length(vec3(p.x-(${P.STEM.x0.toFixed(4)}+h*${(P.STEM.x1 - P.STEM.x0).toFixed(4)}),p.y,p.z))-(${P.STEM.r0.toFixed(4)}+h*${(P.STEM.r1 - P.STEM.r0).toFixed(4)});
 }
-// nearest grape (centre, radius) and the distance to its surface
-vec4 nearG(vec3 p, out float d){
-  d=1e5; vec4 b=GR[0];
-  for(int i=0;i<NG*uOne;i++){ float di=length(p-GR[i].xyz)-GR[i].w; if(di<d){ d=di; b=GR[i]; } }
-  return b;
-}
-float potatoBase(vec3 p){
-  float d; nearG(p,d);
-  return min(d,stemD(p))*${P.SH.K.toFixed(2)};
-}
-// skin relief: grapes are smooth, only a faint unevenness
+float potatoBase(vec3 p){ return sminF(grapeD(p),stemD(p),0.05)*${P.SH.K.toFixed(2)}; }
+// skin relief: smooth, only a faint unevenness
 float skinDetail(vec3 p){
-  return vnoise(p*34.)*0.0018 + vnoise(p*90.)*0.0008;
+  return vnoise(p*18.)*0.0018 + vnoise(p*60.)*0.0008;
 }
 float potatoD(vec3 p){ return potatoBase(p) + skinDetail(p)*${P.SH.K.toFixed(2)}; }
 float sdBox(vec3 p, vec3 h){ vec3 q=abs(p)-h; return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.); }
-// 0 at the grape's centre, 1 at its skin
-float radialRho(vec3 p){ float d; vec4 g=nearG(p,d); return length(p-g.xyz)/g.w; }
+// 0 at the centre, 1 at the skin
+float radialRho(vec3 p){
+  return length(vec3(p.x/${P.SH.L.toFixed(4)},p.y/${(P.SH.R * P.SH.EY).toFixed(4)},p.z/${P.SH.R.toFixed(4)}));
+}
 vec3 fleshColor(vec3 p){
-  float dg; vec4 g=nearG(p,dg);
-  vec3 q=p-g.xyz; float rho=length(q)/g.w;
-  float n=vnoise(p*9.)*0.6+vnoise(p*23.)*0.4;
+  float rho=radialRho(p);
+  float n=vnoise(p*5.)*0.6+vnoise(p*14.)*0.4;
   vec3 c=mix(uFleshCore,uFleshRing,smoothstep(0.2,0.85,rho));
   // translucent light centre with faint veins running out of it
-  c=mix(c,uFleshLight,(1.-smoothstep(0.0,0.38,rho))*0.7);
-  float vein=1.-smoothstep(0.0,0.06,abs(sin(atan(q.z,q.y)*4.+atan(q.x,length(q.yz))*3.+n*1.5)));
-  c=mix(c,uFleshLight,vein*0.22*smoothstep(0.25,0.5,rho)*(1.-smoothstep(0.75,0.9,rho)));
+  c=mix(c,uFleshLight,(1.-smoothstep(0.0,0.32,rho))*0.7);
+  vec3 q=p/vec3(${P.SH.L.toFixed(4)},${(P.SH.R * P.SH.EY).toFixed(4)},${P.SH.R.toFixed(4)});
+  float vein=1.-smoothstep(0.0,0.05,abs(sin(atan(q.z,q.y)*5.+atan(q.x,length(q.yz))*3.+n*1.5)));
+  c=mix(c,uFleshLight,vein*0.25*smoothstep(0.22,0.45,rho)*(1.-smoothstep(0.75,0.9,rho)));
   c*=0.9+0.2*n;
-  float speck=smoothstep(0.9,0.97,vnoise(p*70.));
+  float speck=smoothstep(0.9,0.97,vnoise(p*45.));
   c=mix(c,uFleshLight,speck*0.3);
   // pink-purple layer just under the skin
-  c=mix(c,uSkinInner,smoothstep(0.84,1.0,rho));
-  if(stemD(p)<dg) c=vec3(0.42,0.38,0.2)*(0.85+0.3*n);
+  c=mix(c,uSkinInner,smoothstep(0.94,1.0,rho));
+  if(stemD(p)<grapeD(p)) c=vec3(0.42,0.38,0.2)*(0.85+0.3*n);
   return c;
 }
 vec3 skinColor(vec3 p){
-  float dg; vec4 g=nearG(p,dg);
-  if(stemD(p)<dg+0.004){
-    float s=vnoise(p*vec3(6.,30.,30.));
-    return mix(vec3(0.2,0.17,0.07),vec3(0.34,0.3,0.12),s)*(0.85+0.3*vnoise(p*80.));
+  if(stemD(p)<grapeD(p)+0.004){
+    float s=vnoise(p*vec3(2.,18.,18.));
+    return mix(vec3(0.16,0.2,0.07),vec3(0.27,0.3,0.12),s);
   }
-  float tone=hash3(g.xyz*13.7);
-  vec3 c=mix(uSkinA,uSkinB,tone*0.7+0.3*vnoise(p*5.));
+  vec3 c=mix(uSkinA,uSkinB,vnoise(p*2.5));
   // dusty bloom, in patches
-  float bloom=smoothstep(0.35,0.85,vnoise(p*6.+g.xyz*5.)*0.6+vnoise(p*24.)*0.4);
-  c=mix(c,uSkinDust,bloom*0.6);
-  c*=0.9+0.2*vnoise(p*80.);
+  float bloom=smoothstep(0.3,0.9,vnoise(p*9.)*0.5+vnoise(p*26.)*0.5);
+  c=mix(c,uSkinDust,bloom*0.32);
+  // darker where the stalk joins
+  c=mix(c,uSkinDark,(1.-smoothstep(0.08,0.2,length(p.yz)))*step(p.x,-1.)*0.5);
+  c*=0.9+0.2*vnoise(p*60.);
   return c;
 }
 #ifndef DEPTH_ONLY
@@ -511,10 +510,10 @@ export function createScene(stage, variant = "short", hud = null) {
     uRimDir: { value: rimDir }, uRimCol: { value: lin(rimCol, rimI) },
     uSky: { value: lin(sky, hemiI) }, uGround: { value: lin(ground, hemiI) },
     // deep purple grape skin with a dusty bloom
-    uSkinA: { value: col("#3a1838") }, uSkinB: { value: col("#562452") }, uSkinDark: { value: col("#1e0a1c") },
-    uSkinDust: { value: col("#8d86a6") }, uSkinInner: { value: col("#8c3466") },
+    uSkinA: { value: col("#2a1236") }, uSkinB: { value: col("#3f1a4a") }, uSkinDark: { value: col("#1e0a1c") },
+    uSkinDust: { value: col("#7d7a9c") }, uSkinInner: { value: col("#8c3466") },
     // pale yellow-green flesh
-    uFleshCore: { value: col("#cfe08a") }, uFleshRing: { value: col("#b8d26a") }, uFleshLight: { value: col("#eef4c4") },
+    uFleshCore: { value: col("#d4e68e") }, uFleshRing: { value: col("#bcd86a") }, uFleshLight: { value: col("#eef4c4") },
     uGap: { value: new THREE.Vector3(0.05, 0.05, 0.05) },
     uY0b: { value: P.EXT.y0 },
     uShadowMap: { value: null }, uShadowMatrix: { value: key.shadow.matrix }, uShadowOn: { value: 0 },

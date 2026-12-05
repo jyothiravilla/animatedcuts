@@ -1,38 +1,20 @@
-// Shared timeline for the grapes cut video.
+// Shared timeline for the grape cut video (one big grape).
 // Pure JS (no three.js) so the browser scene and the Node audio-event export use the same numbers.
 
-// ------------------------------------------------------------------ grape bunch shape (rest space, centred)
-// A bunch lying along x: rings of grapes around the axis, wide shoulder at -x, narrow tip at +x,
-// plus a short stalk sticking out of the shoulder. The scene builds its GLSL from GRAPES and STEM,
-// so the drawn shape and this one are the same numbers.
-export const SH = { L: 2.1, R: 0.8, EY: 1, K: 0.7 };
+// ------------------------------------------------------------------ grape shape (rest space, centred)
+// One slightly oval grape along x with a short stalk at -x. Same formulas as COMMON in scene.js.
+export const SH = { L: 1.36, R: 1.02, EY: 0.97, K: 0.7 };
+export const STEM = { x0: -1.66, x1: -1.18, r0: 0.05, r1: 0.075 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const hs = (a, b) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
-export const GRAPES = (() => {
-  const g = [];
-  const layers = [-1.62, -1.12, -0.62, -0.12, 0.38, 0.88, 1.36, 1.78];
-  layers.forEach((x, li) => {
-    const u = (x + 1.62) / 3.4;
-    const env = 0.84 - 0.48 * Math.pow(u, 1.6);
-    const r0 = li === layers.length - 1 ? 0.3 : 0.34;
-    const rr = Math.max(0, env - r0);
-    const n = rr < 0.1 ? 1 : Math.max(3, Math.round((2 * Math.PI * rr) / 0.6));
-    for (let k = 0; k < n; k++) {
-      const a = (2 * Math.PI * k) / n + li * 0.55 + (hs(li, k) - 0.5) * 0.3;
-      const r = r0 * (0.92 + 0.14 * hs(k, li + 9));
-      g.push([+(x + (hs(li + 3, k) - 0.5) * 0.12).toFixed(4), +(rr * Math.cos(a) * 0.82).toFixed(4), +(rr * Math.sin(a)).toFixed(4), +r.toFixed(4)]);
-    }
-    if (rr > 0.3) g.push([+(x + 0.22).toFixed(4), 0, 0, 0.3]); // hidden middle grape, so cut faces have no hole
-  });
-  return g;
-})();
-export const STEM = { x0: -2.12, x1: -1.2, r0: 0.05, r1: 0.075 };
+const uOf = (x) => clamp(x / SH.L, -1, 1);
+export const prof = (x) => { const u = uOf(x); return SH.R * Math.sqrt(Math.max(1 - u * u, 0)); };
 export const cyOf = () => 0;
 export const czOf = () => 0;
-function grapeD(x, y, z) {
-  let d = 1e9;
-  for (const [gx, gy, gz, r] of GRAPES) d = Math.min(d, Math.hypot(x - gx, y - gy, z - gz) - r);
-  return d;
+export const lump = (x, y, z) => 0.008 * Math.sin(x * 2.3 + z * 1.9 + 0.4) * Math.sin(y * 2.7 + x * 1.1);
+const smin = (a, b, k) => { const h = clamp(0.5 + (0.5 * (b - a)) / k, 0, 1); return b + (a - b) * h - k * h * (1 - h); };
+export function grapeD(x, y, z) {
+  let d = (Math.hypot(y / SH.EY, z) - prof(x)) * SH.EY;
+  return Math.max(d, Math.abs(x) - SH.L) - lump(x, y, z);
 }
 export function stemD(x, y, z) {
   const h = clamp((x - STEM.x0) / (STEM.x1 - STEM.x0), 0, 1);
@@ -40,7 +22,7 @@ export function stemD(x, y, z) {
 }
 // lower-bound signed distance (scaled by K), the same formula as potatoBase() in the shader
 export function potatoSDF(x, y, z) {
-  return Math.min(grapeD(x, y, z), stemD(x, y, z)) * SH.K;
+  return smin(grapeD(x, y, z), stemD(x, y, z), 0.05) * SH.K;
 }
 
 // sampled extents of the real shape (so the potato sits exactly on the board)
